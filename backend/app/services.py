@@ -40,6 +40,7 @@ class SearchRequest(BaseModel):
     include_clickstream_data: bool = False
     related_depth: int = Field(default=3, ge=0, le=4)
     refresh: bool = False
+    search_id: int | None = None  # history entry this tab belongs to (tab switch inside an opened search)
 
 
 class RegionalVolumeRequest(BaseModel):
