@@ -63,7 +63,7 @@ Open http://localhost:5173. Vite forwards `/api` calls to the backend on port 80
 docker compose up --build
 ```
 
-Open http://localhost:8080. Data (cache, lists, spend log) is kept in `./data/app.db`.
+Open http://localhost:8080. Data (cache, search history, lists, spend log) is kept in `./data/app.db`.
 
 ## Using it
 
@@ -85,6 +85,13 @@ Open http://localhost:8080. Data (cache, lists, spend log) is kept in `./data/ap
   Clickstream data is off unless you tick it in Options (it doubles the cost).
 - **Updated**: DataForSEO's own last update date for Labs data. Google Ads data has no such date, so
   for those rows it shows when this app fetched it (hover the cell to see which).
+- **Past searches** (time rewind icon on the left rail): every search is saved with a frozen copy of
+  its results, per tab. **Open** shows it exactly as it was, with the tab and filters you left it on,
+  and never calls DataForSEO, even after the cache has expired. **Refresh** fetches new data (after
+  showing the estimate) and saves it as a new entry, so the old results stay. Pin, rename and delete
+  entries there. Running the same search again while it is cached reopens its entry instead of adding
+  a duplicate. On first start the app imports searches you made before this feature from the cache
+  (marked **Imported**); regional volume added with the button was never stored, so those lack it.
 
 ## Tests
 

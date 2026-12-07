@@ -20,3 +20,9 @@ export const Refresh = () => <I cls="i sm"><path d="M20 11a8 8 0 1 0-2.3 5.7" />
 export const Chevron = () => (
   <svg width="10" height="10" viewBox="0 0 10 10" className="ml-0.5 opacity-60" aria-hidden="true"><path d="M1 3l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
 );
+export const History = ({ sm }: { sm?: boolean }) => <I cls={sm ? "i sm" : "i"}><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></I>;
+export const Star = ({ on }: { on?: boolean }) => (
+  <svg className="i sm" viewBox="0 0 24 24" aria-hidden="true" style={on ? { fill: "currentColor" } : undefined}>
+    <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" />
+  </svg>
+);

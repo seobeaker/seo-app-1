@@ -44,6 +44,9 @@ export interface SearchMeta {
   fetched_at: string | null;
   estimate: Estimate;
   spent_today_usd: number;
+  search_id?: number;
+  from_history?: boolean;
+  imported?: boolean;
 }
 
 export interface SearchResponse { rows: KeywordRow[]; meta: SearchMeta }
@@ -59,6 +62,40 @@ export interface SearchParams {
   include_clickstream_data: boolean;
   related_depth: number;
   refresh?: boolean;
+  search_id?: number | null;
+}
+
+export interface SavedView { mode?: Mode; baseMode?: Mode; filters?: Filters }
+
+export interface HistoryEntry {
+  id: number;
+  seed: string;
+  label: string;
+  pinned: boolean;
+  country: { location_code: number; name: string | null; iso: string | null };
+  language: { code: string; name: string | null };
+  region: { location_code: number; name: string | null; type: string | null } | null;
+  params: Omit<SearchParams, "mode" | "refresh" | "search_id">;
+  source: "labs" | "google_ads" | null;
+  view: SavedView;
+  tabs: Mode[];
+  cost_usd: number;
+  keyword_count: number;
+  total_volume: number;
+  has_regional: boolean;
+  imported: boolean;
+  created_at: string;
+  fetched_at: string | null;
+  opened_at: string;
+  cache_expired: boolean;
+}
+
+export interface HistoryList {
+  searches: HistoryEntry[];
+  countries: { iso: string; name: string }[];
+  history_bytes: number;
+  db_bytes: number;
+  cache_ttl_days: number;
 }
 
 export interface SavedList { id: number; name: string; count: number; created_at?: string }

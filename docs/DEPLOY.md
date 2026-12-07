@@ -25,7 +25,7 @@ Nothing is deployed yet. When you have a VPS and a domain:
    Caddy fetches a Let's Encrypt certificate on first start. Visit https://keywords.yourdomain.com
    and log in with the basic‑auth user.
 5. **Update** later: `git pull` then the same `up -d --build` command.
-6. **Backup**: everything that matters is `./data/app.db` (saved lists, cache, spend log).
+6. **Backup**: everything that matters is `./data/app.db` (search history, saved lists, cache, spend log).
 
 Only the `web` (Caddy) container is exposed; the backend is reachable only inside the compose network,
 and the DataForSEO credentials never leave the backend.
