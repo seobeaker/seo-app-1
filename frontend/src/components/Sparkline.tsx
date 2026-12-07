@@ -4,7 +4,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 export function Sparkline({ data, width = 72, height = 22 }: { data: Monthly[]; width?: number; height?: number }) {
   const pts = data.slice(-12);
-  if (pts.length < 2) return <span className="text-slate-300">–</span>;
+  if (pts.length < 2) return <span className="text-fg-3">–</span>;
   const vals = pts.map((m) => m.search_volume ?? 0);
   const max = Math.max(...vals, 1);
   const bw = width / pts.length;
@@ -14,7 +14,7 @@ export function Sparkline({ data, width = 72, height = 22 }: { data: Monthly[]; 
       <title>{title}</title>
       {vals.map((v, i) => {
         const h = Math.max(1.5, (v / max) * (height - 2));
-        return <rect key={i} x={i * bw + 0.5} y={height - h} width={Math.max(1, bw - 1.5)} height={h} rx={0.8} className="fill-indigo-400" />;
+        return <rect key={i} x={i * bw + 0.5} y={height - h} width={Math.max(1, bw - 1.5)} height={h} rx={0.8} className="fill-blue opacity-75" />;
       })}
     </svg>
   );

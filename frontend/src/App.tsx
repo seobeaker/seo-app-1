@@ -12,6 +12,7 @@ import { Popover } from "./components/Popover";
 import { applyFilters, emptyFilters } from "./lib/filters";
 import { copyText, downloadCsv, safeFilename, toCsv, toTsv } from "./lib/export";
 import { fmtInt, fmtUsd, relativeAge } from "./lib/format";
+import { Flask, List, Refresh, Search, Sun } from "./components/Icons";
 
 const MODES: { key: Mode; label: string; hint: string }[] = [
   { key: "broad", label: "Broad match", hint: "Keywords that contain your seed words (Labs keyword suggestions)" },
@@ -20,7 +21,15 @@ const MODES: { key: Mode; label: string; hint: string }[] = [
   { key: "ideas", label: "Ideas", hint: "Keywords from the same product/service categories" },
 ];
 
-const btn = "h-8 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-40";
+const btn = "ghost sm";
+
+function initialTheme(): "light" | "dark" {
+  try {
+    const t = localStorage.getItem("sl-theme");
+    if (t === "light" || t === "dark") return t;
+  } catch { /* storage blocked */ }
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
 
 export default function App() {
   const [health, setHealth] = useState<{ mock: boolean; credentials_set: boolean } | null>(null);
@@ -50,6 +59,13 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [usage, setUsage] = useState<{ spent_today_usd: number; cap_usd: number } | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
+  const [theme, setTheme] = useState(initialTheme);
+
+  // Same light / dark switch as seo-app-3 and seo-app-4 (shared localStorage key).
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem("sl-theme", theme); } catch { /* ignore */ }
+  }, [theme]);
 
   const notify = useCallback((m: string) => {
     setToast(m);
@@ -157,122 +173,147 @@ export default function App() {
   const exportOpts = { regionLabel };
 
   return (
-    <div className="mx-auto flex min-h-full max-w-[1600px] flex-col gap-4 p-4">
-      {/* Header */}
-      <header className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-semibold">Keyword Research{result && <span className="font-normal text-slate-500">: {result.meta.seed}</span>}</h1>
-        {health?.mock && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800" title="DATAFORSEO_MOCK=true: sample data, no API calls">Mock data</span>}
-        {health && !health.mock && !health.credentials_set && <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">DataForSEO credentials missing in .env</span>}
-        <div className="ml-auto flex items-center gap-3 text-sm text-slate-600">
-          {usage && <span title="Actual DataForSEO spend logged today (UTC)">Today: <b>{fmtUsd(usage.spent_today_usd)}</b> / {fmtUsd(usage.cap_usd)} cap</span>}
-          <button className={btn} onClick={() => setListsOpen(true)}>Saved lists</button>
-        </div>
-      </header>
+    <div className="app">
+      <nav className="rail" aria-label="Main">
+        <div className="logo" title="Search Lab"><Flask /></div>
+        <button className={listsOpen ? "" : "on"} data-tip="Keyword search" aria-label="Keyword search" onClick={() => setListsOpen(false)}><Search /></button>
+        <button className={listsOpen ? "on" : ""} data-tip="Saved lists" aria-label="Saved lists" onClick={() => setListsOpen(true)}><List /></button>
+        <div className="spacer" />
+        <button onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label="Switch light or dark theme" title="Light / dark"><Sun /></button>
+        <div className="avatar">D</div>
+      </nav>
 
-      {/* Search */}
-      <section className="rounded-lg border border-slate-200 bg-white p-4">
-        <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); runSearch(params); }}>
-          <input
-            className="h-9 min-w-64 flex-1 rounded-md border border-slate-300 px-3 text-sm focus:border-indigo-500 focus:outline-none"
-            placeholder="Enter a seed keyword, e.g. dentist seo" value={keyword} onChange={(e) => setKeyword(e.target.value)} maxLength={80} autoFocus
-          />
-          <LocationPicker countries={countries} country={country} onCountry={setCountry} region={region} onRegion={setRegion}
-            city={city} onCity={setCity} languages={languages} language={language} onLanguage={setLanguage} />
-          <Popover align="right" label="Options">
-            <div className="w-64 space-y-3 text-sm">
-              <label className="flex items-center justify-between">Max keywords
-                <select className="h-8 rounded border border-slate-300 px-1" value={limit} onChange={(e) => setLimit(Number(e.target.value))}>
-                  {[50, 100, 200, 500, 1000].map((n) => <option key={n}>{n}</option>)}
-                </select>
-              </label>
-              <label className="flex items-center justify-between">Related depth
-                <select className="h-8 rounded border border-slate-300 px-1" value={depth} onChange={(e) => setDepth(Number(e.target.value))}>
-                  {[1, 2, 3, 4].map((n) => <option key={n}>{n}</option>)}
-                </select>
-              </label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={serpInfo} onChange={(e) => setSerpInfo(e.target.checked)} /> Include SERP features</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={clickstream} onChange={(e) => setClickstream(e.target.checked)} /> Clickstream data (doubles cost)</label>
-            </div>
-          </Popover>
-          <button className="h-9 rounded-md bg-indigo-600 px-5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50" disabled={!params || loading}>
-            {loading ? "Searching…" : "Search"}
-          </button>
-        </form>
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
-          {estimate && (
-            <span title={estimate.parts.map((p) => `${p.label}: ${fmtUsd(p.usd)}`).join("\n") + "\n" + estimate.note}>
-              Estimated cost: <b className="text-slate-700">~{fmtUsd(estimate.total_usd)}</b> (free if cached)
-              {estimate.spent_today_usd + estimate.total_usd > estimate.cap_usd && estimate.cap_usd > 0 && <b className="ml-1 text-red-600">over today's cap</b>}
-            </span>
-          )}
-          {country && !country.labs && <span className="text-amber-700">{flag(country.iso)} DataForSEO Labs has no data for {country.name}; using Google Ads ideas (no KD or SERP features).</span>}
-          {regionLoc && <span>Regional volume for <b>{regionLoc.full_name}</b> will be added from Google Ads.</span>}
-        </div>
-      </section>
-
-      {error && <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
-
-      {/* Tabs */}
-      {result && (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex overflow-hidden rounded-md border border-slate-300 bg-white text-sm">
-              {[["All", false], ["Questions", true]].map(([label, q]) => (
-                <button key={label as string} className={`px-3 py-1.5 ${questions === q ? "bg-indigo-50 font-medium text-indigo-700" : "hover:bg-slate-50"}`}
-                  onClick={() => switchMode(mode, q as boolean)}>{label as string}</button>
-              ))}
-            </div>
-            <div className="inline-flex overflow-hidden rounded-md border border-slate-300 bg-white text-sm">
-              {MODES.map((m) => (
-                <button key={m.key} title={m.hint} disabled={questions && m.key !== "broad"}
-                  className={`border-l border-slate-200 px-3 py-1.5 first:border-l-0 disabled:text-slate-300 ${!questions && mode === m.key ? "bg-indigo-50 font-medium text-indigo-700" : "hover:bg-slate-50"}`}
-                  onClick={() => switchMode(m.key, false)}>{m.label}</button>
-              ))}
-            </div>
-            {canAddRegional && (
-              <button className="h-8 rounded-md border border-teal-300 bg-teal-50 px-3 text-sm text-teal-800" onClick={addRegional} disabled={loading}>
-                Add volume for {regionLoc!.name}
-              </button>
-            )}
+      <div className="main">
+        <header className="top">
+          <div className="brand">SEARCH LAB<span className="hide-sm">Keyword Research</span></div>
+          <div className="top-r">
+            {health?.mock && <span className="chip mock" title="DATAFORSEO_MOCK=true: sample data, no API calls">Sample data mode</span>}
+            {health && !health.mock && !health.credentials_set && <span className="chip bad">DataForSEO credentials missing in .env</span>}
+            {usage && <span className="chip hide-sm" title="Actual DataForSEO spend logged today (UTC)">Today <b>{fmtUsd(usage.spent_today_usd)}</b> / {fmtUsd(usage.cap_usd)} cap</span>}
+            <button className="ghost" onClick={() => setListsOpen(true)}><List sm /> Saved lists</button>
           </div>
+        </header>
 
-          <FiltersBar f={filters} onChange={setFilters} showExactPhrase={effectiveMode !== "related" && effectiveMode !== "ideas"} />
-
-          <div className="flex items-start gap-4">
-            <GroupSidebar rows={rows} seed={result.meta.seed} active={filters.group} onSelect={(g) => setFilters({ ...filters, group: g })} />
-            <section className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white">
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-slate-100 px-3 py-3 text-sm">
-                <span>Keywords: <b>{fmtInt(filtered.length)}</b>{filtered.length !== rows.length && <span className="text-slate-400"> of {fmtInt(rows.length)}</span>}</span>
-                <span>Total volume: <b>{fmtInt(totalVol)}</b></span>
-                <span>Average KD: <b>{avgKd == null ? "–" : `${avgKd}%`}</b></span>
-                <span className="text-xs text-slate-400" title={result.meta.fetched_at ?? ""}>
-                  {result.meta.source === "labs" ? "DataForSEO Labs" : "Google Ads"} · fetched {relativeAge(result.meta.fetched_at)} ago · {result.meta.cached ? "cached" : fmtUsd(result.meta.cost_usd)}
-                </span>
-                <div className="ml-auto flex flex-wrap items-center gap-2">
-                  {selectedRows.length > 0 && <span className="text-xs text-indigo-700">{selectedRows.length} selected <button className="underline" onClick={() => setSelection({})}>clear</button></span>}
-                  <button className={btn} title="Copy keyword column" onClick={() => copyText(exportRows.map((r) => r.keyword).join("\n")).then(() => notify(`Copied ${exportRows.length} keywords`))}>Copy keywords</button>
-                  <button className={btn} title="Tab separated, pastes into Excel / Sheets" onClick={() => copyText(toTsv(exportRows, exportOpts)).then(() => notify(`Copied ${exportRows.length} rows`))}>Copy table</button>
-                  <button className={btn} onClick={() => downloadCsv(`${exportName()}.csv`, toCsv(exportRows, exportOpts))}>Export CSV{selectedRows.length ? " (selected)" : ""}</button>
-                  <SaveToList rows={selectedRows} onSaved={() => setListsVersion((v) => v + 1)} notify={notify} />
-                  <button className={btn} title="Fetch fresh data from DataForSEO (costs money)" disabled={loading}
-                    onClick={() => { if (window.confirm(`Refresh from DataForSEO? Estimated ${fmtUsd(result.meta.estimate.total_usd)}.`)) runSearch({ ...params!, keyword: result.meta.seed }, true); }}>↻ Refresh</button>
-                </div>
+        <div className="page">
+          {/* Search */}
+          <section className="card px-7 py-6">
+            <p className="eyebrow">Keyword research</p>
+            <h1 className="text-[26px] font-semibold tracking-tight">
+              Keyword ideas{result && <span className="font-medium text-fg-3"> for “{result.meta.seed}”</span>}
+            </h1>
+            <form className="mt-5 flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); runSearch(params); }}>
+              <div className="flex min-w-64 flex-1 flex-col gap-1.5">
+                <label className="lbl" htmlFor="seed">Seed keyword</label>
+                <input id="seed" className="in w-full"
+                  placeholder="e.g. dentist seo" value={keyword} onChange={(e) => setKeyword(e.target.value)} maxLength={80} autoFocus
+                />
               </div>
-              <KeywordTable rows={filtered as KeywordRow[]} regionLabel={regionLabel} selection={selection} onSelection={setSelection} />
-            </section>
-          </div>
-        </>
-      )}
+              <LocationPicker countries={countries} country={country} onCountry={setCountry} region={region} onRegion={setRegion}
+                city={city} onCity={setCity} languages={languages} language={language} onLanguage={setLanguage} />
+              <Popover align="right" label="Options" size="lg">
+                <div className="w-64 space-y-3 p-1 text-sm text-fg-2">
+                  <label className="flex items-center justify-between">Max keywords
+                    <select className="sel sm" value={limit} onChange={(e) => setLimit(Number(e.target.value))}>
+                      {[50, 100, 200, 500, 1000].map((n) => <option key={n}>{n}</option>)}
+                    </select>
+                  </label>
+                  <label className="flex items-center justify-between">Related depth
+                    <select className="sel sm" value={depth} onChange={(e) => setDepth(Number(e.target.value))}>
+                      {[1, 2, 3, 4].map((n) => <option key={n}>{n}</option>)}
+                    </select>
+                  </label>
+                  <label className="flex items-center gap-2"><input type="checkbox" checked={serpInfo} onChange={(e) => setSerpInfo(e.target.checked)} /> Include SERP features</label>
+                  <label className="flex items-center gap-2"><input type="checkbox" checked={clickstream} onChange={(e) => setClickstream(e.target.checked)} /> Clickstream data (doubles cost)</label>
+                </div>
+              </Popover>
+              <button className="pill" disabled={!params || loading}>
+                <Search sm /> {loading ? "Searching…" : "Search"}
+              </button>
+            </form>
+            {(estimate || (country && !country.labs) || regionLoc) && (
+              <div className="mt-[18px] flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-line pt-4 text-[13px] text-fg-2">
+                {estimate && (
+                  <span className="inline-flex items-center" title={estimate.parts.map((p) => `${p.label}: ${fmtUsd(p.usd)}`).join("\n") + "\n" + estimate.note}>
+                    <i className="mr-2 inline-block h-2 w-2 rounded-full bg-good shadow-[0_0_0_3px_var(--good-soft)]" />
+                    Estimated cost&nbsp;<b className="text-fg">~{fmtUsd(estimate.total_usd)}</b>&nbsp;(free if cached)
+                    {estimate.spent_today_usd + estimate.total_usd > estimate.cap_usd && estimate.cap_usd > 0 && <b className="ml-1.5 text-bad">over today's cap</b>}
+                  </span>
+                )}
+                {country && !country.labs && <span className="text-warn">{flag(country.iso)} DataForSEO Labs has no data for {country.name}; using Google Ads ideas (no KD or SERP features).</span>}
+                {regionLoc && <span>Regional volume for <b className="text-fg">{regionLoc.full_name}</b> will be added from Google Ads.</span>}
+              </div>
+            )}
+          </section>
 
-      {!result && !loading && !error && (
-        <div className="py-16 text-center text-slate-400">
-          Enter a seed keyword and pick a country to find keyword ideas.
-          <div className="mt-1 text-xs">Pick a state or city to add Google Ads regional search volume next to the national numbers.</div>
+          {error && <div className="rounded-xl bg-bad-soft px-4 py-3 text-sm text-fg"><b className="text-bad">Error: </b>{error}</div>}
+
+          {/* Tabs */}
+          {result && (
+            <>
+              <div className="-mt-1 flex flex-wrap items-center gap-3">
+                <div className="seg">
+                  {[["All", false], ["Questions", true]].map(([label, q]) => (
+                    <button key={label as string} className={questions === q ? "on" : ""}
+                      onClick={() => switchMode(mode, q as boolean)}>{label as string}</button>
+                  ))}
+                </div>
+                <div className="seg">
+                  {MODES.map((m) => (
+                    <button key={m.key} title={m.hint} disabled={questions && m.key !== "broad"}
+                      className={!questions && mode === m.key ? "on" : ""}
+                      onClick={() => switchMode(m.key, false)}>{m.label}</button>
+                  ))}
+                </div>
+                {canAddRegional && (
+                  <button className="ghost reg" onClick={addRegional} disabled={loading}>
+                    Add volume for {regionLoc!.name}
+                  </button>
+                )}
+              </div>
+
+              <FiltersBar f={filters} onChange={setFilters} showExactPhrase={effectiveMode !== "related" && effectiveMode !== "ideas"} />
+
+              <div className="flex items-start gap-4">
+                <GroupSidebar rows={rows} seed={result.meta.seed} active={filters.group} onSelect={(g) => setFilters({ ...filters, group: g })} />
+                <section className="card min-w-0 flex-1 overflow-hidden">
+                  <div className="flex flex-wrap items-center gap-x-7 gap-y-3 border-b border-line px-5 py-4">
+                    <div><span className="block text-xs text-fg-3">Keywords</span>
+                      <span className="text-xl font-semibold tabular-nums tracking-tight">{fmtInt(filtered.length)}{filtered.length !== rows.length && <small className="text-[13px] font-normal text-fg-3"> of {fmtInt(rows.length)}</small>}</span></div>
+                    <div><span className="block text-xs text-fg-3">Total volume</span><span className="text-xl font-semibold tabular-nums tracking-tight">{fmtInt(totalVol)}</span></div>
+                    <div><span className="block text-xs text-fg-3">Average KD</span><span className="text-xl font-semibold tabular-nums tracking-tight">{avgKd == null ? "–" : `${avgKd}%`}</span></div>
+                    <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                      <button className={btn} title="Copy keyword column" onClick={() => copyText(exportRows.map((r) => r.keyword).join("\n")).then(() => notify(`Copied ${exportRows.length} keywords`))}>Copy keywords</button>
+                      <button className={btn} title="Tab separated, pastes into Excel / Sheets" onClick={() => copyText(toTsv(exportRows, exportOpts)).then(() => notify(`Copied ${exportRows.length} rows`))}>Copy table</button>
+                      <button className={btn} onClick={() => downloadCsv(`${exportName()}.csv`, toCsv(exportRows, exportOpts))}>Export CSV{selectedRows.length ? " (selected)" : ""}</button>
+                      <SaveToList rows={selectedRows} onSaved={() => setListsVersion((v) => v + 1)} notify={notify} />
+                      <button className={btn} title="Fetch fresh data from DataForSEO (costs money)" disabled={loading}
+                        onClick={() => { if (window.confirm(`Refresh from DataForSEO? Estimated ${fmtUsd(result.meta.estimate.total_usd)}.`)) runSearch({ ...params!, keyword: result.meta.seed }, true); }}><Refresh /> Refresh</button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-2 px-5 py-2.5 text-[12.5px] text-fg-3">
+                    <span title={result.meta.fetched_at ?? ""}>
+                      {result.meta.source === "labs" ? "DataForSEO Labs" : "Google Ads"} · fetched {relativeAge(result.meta.fetched_at)} ago · {result.meta.cached ? "cached" : fmtUsd(result.meta.cost_usd)}
+                    </span>
+                    {selectedRows.length > 0 && <span className="font-medium text-blue">{selectedRows.length} selected · <button className="cursor-pointer underline" onClick={() => setSelection({})}>clear</button></span>}
+                  </div>
+                  <KeywordTable rows={filtered as KeywordRow[]} regionLabel={regionLabel} selection={selection} onSelection={setSelection} />
+                </section>
+              </div>
+            </>
+          )}
+
+          {!result && !loading && !error && (
+            <div className="card flex flex-col items-center gap-2 px-6 py-14 text-center text-fg-2">
+              <span className="grid h-12 w-12 place-items-center rounded-xl bg-blue-soft text-blue"><Search /></span>
+              <span className="mt-1 font-medium text-fg">Enter a seed keyword and pick a country to find keyword ideas.</span>
+              <span className="text-[13px] text-fg-3">Pick a state or city to add Google Ads regional search volume next to the national numbers.</span>
+            </div>
+          )}
         </div>
-      )}
+      </div>
 
       <ListsPanel open={listsOpen} onClose={() => setListsOpen(false)} version={listsVersion} notify={notify} />
-      {toast && <div className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-md bg-slate-900 px-4 py-2 text-sm text-white shadow-lg">{toast}</div>}
+      {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   );
 }

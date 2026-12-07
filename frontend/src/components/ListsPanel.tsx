@@ -17,44 +17,44 @@ export function ListsPanel({ open, onClose, version, notify }: { open: boolean; 
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/20" onClick={onClose}>
-      <div className="flex h-full w-full max-w-xl flex-col bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-          <h2 className="font-semibold">{detail ? <button className="text-indigo-600" onClick={() => setDetail(null)}>← Lists</button> : "Saved keyword lists"}</h2>
-          <button className="text-xl text-slate-400 hover:text-slate-700" onClick={onClose} aria-label="Close">×</button>
+    <div className="fixed inset-0 z-40 flex justify-end bg-black/25" onClick={onClose}>
+      <div className="flex h-full w-full max-w-xl flex-col border-l border-line bg-surface shadow-pop" onClick={(e) => e.stopPropagation()}>
+        <div className="flex h-16 items-center justify-between border-b border-line px-6">
+          <h2 className="text-lg font-semibold tracking-tight">{detail ? <button className="link !text-base" onClick={() => setDetail(null)}>← Lists</button> : "Saved keyword lists"}</h2>
+          <button className="grid h-9 w-9 cursor-pointer place-items-center rounded-full text-xl text-fg-3 hover:bg-surface-2 hover:text-fg" onClick={onClose} aria-label="Close">×</button>
         </div>
         {!detail && (
           <ul className="flex-1 overflow-auto">
             {lists.map((l) => (
-              <li key={l.id} className="flex items-center justify-between border-b border-slate-100 px-4 py-3 hover:bg-slate-50">
-                <button className="text-left" onClick={() => openList(l.id)}>
-                  <div className="font-medium text-indigo-700">{l.name}</div>
-                  <div className="text-xs text-slate-500">{l.count} keywords</div>
+              <li key={l.id} className="flex items-center justify-between border-b border-line px-6 py-3.5 hover:bg-surface-2">
+                <button className="cursor-pointer text-left" onClick={() => openList(l.id)}>
+                  <div className="font-medium text-blue">{l.name}</div>
+                  <div className="text-xs text-fg-3">{l.count} keywords</div>
                 </button>
-                <button className="text-sm text-red-500 hover:underline" onClick={async () => {
+                <button className="link danger !text-sm" onClick={async () => {
                   if (!window.confirm(`Delete list "${l.name}"?`)) return;
                   await api.deleteList(l.id); load();
                 }}>Delete</button>
               </li>
             ))}
-            {!lists.length && <li className="px-4 py-8 text-center text-slate-400">No lists yet. Select keywords in the table and use "Save to list".</li>}
+            {!lists.length && <li className="px-6 py-10 text-center text-fg-3">No lists yet. Select keywords in the table and use "Save to list".</li>}
           </ul>
         )}
         {detail && (
           <div className="flex flex-1 flex-col overflow-hidden">
-            <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-2 border-b border-line px-6 py-3.5">
               <span className="mr-auto font-medium">{detail.name} · {detail.items.length}</span>
-              <button className="rounded border border-slate-300 px-2 py-1 text-sm" onClick={() => copyText(detail.items.map((i) => i.keyword).join("\n")).then(() => notify("Keywords copied"))}>Copy keywords</button>
-              <button className="rounded border border-slate-300 px-2 py-1 text-sm" onClick={() => copyText(toTsv(detail.items)).then(() => notify("Table copied"))}>Copy table</button>
-              <button className="rounded border border-slate-300 px-2 py-1 text-sm" onClick={() => downloadCsv(`${safeFilename(detail.name)}.csv`, toCsv(detail.items))}>CSV</button>
+              <button className="ghost sm" onClick={() => copyText(detail.items.map((i) => i.keyword).join("\n")).then(() => notify("Keywords copied"))}>Copy keywords</button>
+              <button className="ghost sm" onClick={() => copyText(toTsv(detail.items)).then(() => notify("Table copied"))}>Copy table</button>
+              <button className="ghost sm" onClick={() => downloadCsv(`${safeFilename(detail.name)}.csv`, toCsv(detail.items))}>CSV</button>
             </div>
             <ul className="flex-1 overflow-auto text-sm">
               {detail.items.map((i) => (
-                <li key={i.keyword} className="flex items-center justify-between border-b border-slate-100 px-4 py-2">
+                <li key={i.keyword} className="flex items-center justify-between border-b border-line px-6 py-2.5">
                   <span>{i.keyword}</span>
-                  <span className="flex items-center gap-3 text-slate-500">
+                  <span className="flex items-center gap-3 tabular-nums text-fg-3">
                     {fmtInt(i.search_volume)}
-                    <button className="text-red-400 hover:text-red-600" title="Remove" onClick={async () => {
+                    <button className="cursor-pointer text-lg text-fg-3 hover:text-bad" title="Remove" onClick={async () => {
                       await api.removeFromList(detail.id, [i.keyword]); openList(detail.id);
                     }}>×</button>
                   </span>

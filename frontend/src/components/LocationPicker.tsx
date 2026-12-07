@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import type { Country, Language, Loc } from "../types";
 
@@ -15,7 +15,11 @@ interface Props {
   onLanguage: (l: string) => void;
 }
 
-const sel = "h-9 rounded-md border border-slate-300 bg-white px-2 text-sm focus:border-indigo-500 focus:outline-none";
+const sel = "sel";
+
+const Field = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="flex flex-col gap-1.5"><span className="lbl">{label}</span>{children}</div>
+);
 
 export function flag(iso: string) {
   if (!/^[A-Z]{2}$/.test(iso)) return "";
@@ -70,9 +74,10 @@ export function LocationPicker(p: Props) {
   }, [p.region, regionCities, cityResults, cityQuery, p.city]);
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-end gap-3">
+      <Field label="Country">
       <select
-        className={`${sel} w-52`}
+        className={`${sel} w-48`}
         value={p.country?.location_code ?? ""}
         onChange={(e) => {
           const c = p.countries.find((x) => x.location_code === Number(e.target.value));
@@ -86,7 +91,9 @@ export function LocationPicker(p: Props) {
           </option>
         ))}
       </select>
+      </Field>
 
+      <Field label="State / region">
       <select
         className={`${sel} w-44`}
         value={p.region?.location_code ?? ""}
@@ -103,10 +110,12 @@ export function LocationPicker(p: Props) {
           <option key={r.location_code} value={r.location_code}>{r.name}{r.type !== "State" ? ` (${r.type})` : ""}</option>
         ))}
       </select>
+      </Field>
 
+      <Field label="City">
       <div className="relative" ref={boxRef}>
         <input
-          className={`${sel} w-44`}
+          className="in w-44"
           placeholder={p.region ? `City in ${p.region.name}` : "City (optional)"}
           value={cityQuery}
           onFocus={() => setOpen(true)}
@@ -114,29 +123,33 @@ export function LocationPicker(p: Props) {
           aria-label="City"
         />
         {p.city && (
-          <button className="absolute right-2 top-2 text-slate-400 hover:text-slate-700" onClick={() => p.onCity(null)} aria-label="Clear city">×</button>
+          <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-lg text-fg-3 hover:text-fg" onClick={() => p.onCity(null)} aria-label="Clear city">×</button>
         )}
         {open && suggestions.length > 0 && !p.city && (
-          <ul className="absolute z-30 mt-1 max-h-64 w-64 overflow-auto rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg">
+          <ul className="menu absolute z-30 mt-2 max-h-64 w-64 overflow-auto !p-1.5 text-sm">
             {suggestions.map((c) => (
               <li key={c.location_code}>
                 <button
-                  className="w-full px-3 py-1.5 text-left hover:bg-indigo-50"
+                  type="button"
+                  className="opt justify-start"
                   onClick={() => { p.onCity(c); setOpen(false); }}
                 >
-                  {c.name} <span className="text-xs text-slate-400">{c.full_name.split(",").slice(1, -1).join(", ")}</span>
+                  {c.name} <span className="truncate text-xs text-fg-3">{c.full_name.split(",").slice(1, -1).join(", ")}</span>
                 </button>
               </li>
             ))}
           </ul>
         )}
       </div>
+      </Field>
 
+      <Field label="Language">
       <select className={`${sel} w-32`} value={p.language} onChange={(e) => p.onLanguage(e.target.value)} aria-label="Language">
         {p.languages.map((l) => (
           <option key={l.language_code} value={l.language_code}>{l.language_name}</option>
         ))}
       </select>
+      </Field>
     </div>
   );
 }
