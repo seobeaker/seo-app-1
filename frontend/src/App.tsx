@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RowSelectionState } from "@tanstack/react-table";
 import { api } from "./api";
-import type { Country, Estimate, Filters, KeywordRow, Language, Loc, Mode, SearchParams, SearchResponse } from "./types";
+import type { Country, Estimate, Filters, HistoryEntry, KeywordRow, Language, Loc, Mode, SearchParams, SearchResponse } from "./types";
 import { LocationPicker, flag } from "./components/LocationPicker";
 import { FiltersBar } from "./components/FiltersBar";
 import { GroupSidebar } from "./components/GroupSidebar";
@@ -9,10 +9,11 @@ import { KeywordTable } from "./components/KeywordTable";
 import { ListsPanel } from "./components/ListsPanel";
 import { SaveToList } from "./components/SaveToList";
 import { Popover } from "./components/Popover";
+import { HistoryPage, MODE_LABEL } from "./components/HistoryPage";
 import { applyFilters, emptyFilters } from "./lib/filters";
 import { copyText, downloadCsv, safeFilename, toCsv, toTsv } from "./lib/export";
 import { fmtInt, fmtUsd, relativeAge } from "./lib/format";
-import { Flask, List, Refresh, Search, Sun } from "./components/Icons";
+import { Flask, History, List, Refresh, Search, Sun } from "./components/Icons";
 
 const MODES: { key: Mode; label: string; hint: string }[] = [
   { key: "broad", label: "Broad match", hint: "Keywords that contain your seed words (Labs keyword suggestions)" },
@@ -23,6 +24,18 @@ const MODES: { key: Mode; label: string; hint: string }[] = [
 
 const btn = "ghost sm";
 
+type Route = { view: "search"; id: number | null } | { view: "history" };
+
+function parseHash(): Route {
+  const h = window.location.hash.slice(1);
+  if (h === "history") return { view: "history" };
+  const m = h.match(/^search\/(\d+)$/);
+  return { view: "search", id: m ? Number(m[1]) : null };
+}
+
+const fmtDay = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "–";
+
 function initialTheme(): "light" | "dark" {
   try {
     const t = localStorage.getItem("sl-theme");
@@ -32,7 +45,11 @@ function initialTheme(): "light" | "dark" {
 }
 
 export default function App() {
-  const [health, setHealth] = useState<{ mock: boolean; credentials_set: boolean } | null>(null);
+  const [health, setHealth] = useState<{ mock: boolean; credentials_set: boolean; cache_ttl_days: number } | null>(null);
+  const [route, setRoute] = useState<Route>(parseHash);
+  const [entry, setEntry] = useState<HistoryEntry | null>(null);  // the history entry of the results on screen
+  const shownId = useRef<number | null>(null);                    // its id, readable inside effects
+  const restore = useRef<{ region: Loc | null; city: Loc | null } | null>(null);
   const [countries, setCountries] = useState<Country[]>([]);
   const [country, setCountry] = useState<Country | null>(null);
   const [region, setRegion] = useState<Loc | null>(null);
@@ -88,13 +105,28 @@ export default function App() {
 
   useEffect(() => {
     if (!country) return;
-    setRegion(null);
-    setCity(null);
+    const r = restore.current;
+    restore.current = null;
+    setRegion(r?.region ?? null);
+    setCity(r?.city ?? null);
     api.languages(country.location_code).then((ls) => {
       setLanguages(ls);
       setLanguage((cur) => (ls.some((l) => l.language_code === cur) ? cur : ls.find((l) => l.language_code === "en")?.language_code ?? ls[0]?.language_code ?? "en"));
     }).catch(() => setLanguages([{ language_code: "en", language_name: "English" }]));
   }, [country]);
+
+  // ---- routing (#search, #search/<id>, #history) ---------------------------
+  useEffect(() => {
+    const on = () => { setRoute(parseHash()); window.scrollTo(0, 0); };
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+
+  const showEntry = useCallback((id: number) => {
+    shownId.current = id;
+    if (window.location.hash !== `#search/${id}`) window.location.hash = `search/${id}`;
+    api.searchEntry(id).then(setEntry).catch(() => setEntry(null));
+  }, []);
 
   const regionLoc = city ?? region;
   const effectiveMode: Mode = questions ? "questions" : mode;
@@ -121,6 +153,7 @@ export default function App() {
       setResult(r);
       setSelection({});
       setFilters((f) => ({ ...emptyFilters, exactPhrase: false, intents: f.intents }));
+      if (r.meta.search_id) showEntry(r.meta.search_id);
       if (r.meta.cached) notify("Loaded from cache: no cost");
     } catch (e) {
       setError((e as Error).message);
@@ -128,14 +161,83 @@ export default function App() {
       setLoading(false);
       api.usage().then(setUsage).catch(() => {});
     }
-  }, [notify]);
+  }, [notify, showEntry]);
+
+  // ---- open a past search: restore the form, the tab and the filters; no API call ----
+  const openPast = useCallback(async (id: number) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const e = await api.searchEntry(id);
+      const tabMode: Mode = e.view.mode && e.tabs.includes(e.view.mode) ? e.view.mode : e.tabs[e.tabs.length - 1];
+      const tab = await api.searchTab(id, tabMode);
+      const c = countries.find((x) => x.location_code === e.country.location_code) ?? null;
+      const loc: Loc | null = e.region?.name ? {
+        location_code: e.region.location_code, name: e.region.name.split(",")[0], full_name: e.region.name,
+        type: e.region.type ?? "", parent: null,
+      } : null;
+      const isCity = loc?.type === "City";
+      if (c && c !== country) {
+        restore.current = { region: isCity ? null : loc, city: isCity ? loc : null };
+        setCountry(c);
+      } else {
+        setRegion(isCity ? null : loc);
+        setCity(isCity ? loc : null);
+      }
+      setLanguage(e.params.language_code);
+      setKeyword(e.seed);
+      setLimit(e.params.limit);
+      setDepth(e.params.related_depth);
+      setSerpInfo(e.params.include_serp_info);
+      setClickstream(e.params.include_clickstream_data);
+      setQuestions(tabMode === "questions");
+      setMode(tabMode === "questions" ? (e.view.baseMode ?? "broad") : tabMode);
+      setFilters(e.view.filters ? { ...emptyFilters, ...e.view.filters } : emptyFilters);
+      setSelection({});
+      setResult(tab);
+      setEntry(e);
+      shownId.current = id;
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }, [countries, country]);
+
+  useEffect(() => {
+    if (route.view !== "search" || route.id == null || !countries.length) return;
+    if (route.id !== shownId.current) void openPast(route.id);
+  }, [route, countries]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Remember the tab and filters of the search on screen, so it reopens as you left it.
+  useEffect(() => {
+    if (!entry || !result || result.meta.search_id !== entry.id) return;
+    const t = window.setTimeout(() => {
+      api.patchSearch(entry.id, { view: { mode: questions ? "questions" : mode, baseMode: mode, filters } }).catch(() => {});
+    }, 600);
+    return () => window.clearTimeout(t);
+  }, [filters, mode, questions, entry, result]);
 
   // Switching tabs / questions re-runs the current search (usually a cache hit when revisited).
   const lastSeed = result?.meta.seed;
-  const switchMode = (m: Mode, q: boolean) => {
+  const switchMode = async (m: Mode, q: boolean) => {
+    const next: Mode = q ? "questions" : m;
+    if (entry && entry.tabs.includes(next)) {  // saved in this search: show the saved copy, free
+      setMode(m);
+      setQuestions(q);
+      setLoading(true);
+      try {
+        setResult(await api.searchTab(entry.id, next));
+        setSelection({});
+        setFilters((f) => ({ ...emptyFilters, exactPhrase: false, intents: f.intents }));
+      } catch (e) { setError((e as Error).message); } finally { setLoading(false); }
+      return;
+    }
+    if (entry?.cache_expired && params && !window.confirm(
+      `“${MODE_LABEL[next]}” was not opened in this search and its cache may have expired. Fetching it may cost up to ${fmtUsd((await api.estimate({ ...params, mode: next })).total_usd)}. Continue?`)) return;
     setMode(m);
     setQuestions(q);
-    if (lastSeed && params) runSearch({ ...params, keyword: lastSeed, mode: q ? "questions" : m });
+    if (lastSeed && params) runSearch({ ...params, keyword: lastSeed, mode: next, search_id: entry?.id ?? null });
   };
 
   // ---- derived ------------------------------------------------------------
@@ -156,13 +258,35 @@ export default function App() {
       const kws = filtered.slice(0, 1000).map((r) => r.keyword);
       const r = await api.regionalVolume(kws, regionLoc.location_code, language);
       const vols = new Map(r.rows.map((x) => [x.keyword, x.search_volume]));
-      setResult({
+      const next: SearchResponse = {
         rows: result.rows.map((row) => ({ ...row, regional_volume: vols.get(row.keyword) ?? null })),
         meta: { ...result.meta, region: { location_code: regionLoc.location_code, name: regionLoc.full_name, type: regionLoc.type }, regional_fetched_at: r.fetched_at },
-      });
+      };
+      setResult(next);
+      const sid = result.meta.search_id;
+      if (sid) api.saveTabRows(sid, result.meta.mode, next.rows, { region: next.meta.region, regional_fetched_at: r.fetched_at })
+        .then(() => api.searchEntry(sid).then(setEntry)).catch(() => notify("Could not save regional volume to history"));
       notify(r.cached ? "Regional volume from cache" : `Regional volume added (${fmtUsd(r.cost)})`);
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setLoading(false);
+      api.usage().then(setUsage).catch(() => {});
+    }
+  };
+
+  const refreshPast = async (e: HistoryEntry) => {
+    const m: Mode = e.view.mode ?? e.tabs[0] ?? "broad";
+    const p: SearchParams = { ...e.params, mode: m };
+    try {
+      const est = await api.estimate(p);
+      if (!window.confirm(`Refresh “${e.seed}” (${MODE_LABEL[m]}) from DataForSEO? Estimated ${fmtUsd(est.total_usd)}. The saved results stay in history.`)) return;
+      setLoading(true);
+      const r = await api.search({ ...p, refresh: true });
+      if (r.meta.search_id) { shownId.current = null; window.location.hash = `search/${r.meta.search_id}`; }
+      notify(`Refreshed (${fmtUsd(r.meta.cost_usd)})`);
+    } catch (err) {
+      notify((err as Error).message);
     } finally {
       setLoading(false);
       api.usage().then(setUsage).catch(() => {});
@@ -176,7 +300,10 @@ export default function App() {
     <div className="app">
       <nav className="rail" aria-label="Main">
         <div className="logo" title="Search Lab"><Flask /></div>
-        <button className={listsOpen ? "" : "on"} data-tip="Keyword search" aria-label="Keyword search" onClick={() => setListsOpen(false)}><Search /></button>
+        <a href={entry ? `#search/${entry.id}` : "#search"} className={!listsOpen && route.view === "search" ? "on" : ""} data-tip="Keyword search"
+          aria-label="Keyword search" onClick={() => setListsOpen(false)}><Search /></a>
+        <a href="#history" className={!listsOpen && route.view === "history" ? "on" : ""} data-tip="Past searches" aria-label="Past searches"
+          onClick={() => setListsOpen(false)}><History /></a>
         <button className={listsOpen ? "on" : ""} data-tip="Saved lists" aria-label="Saved lists" onClick={() => setListsOpen(true)}><List /></button>
         <div className="spacer" />
         <button onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label="Switch light or dark theme" title="Light / dark"><Sun /></button>
@@ -195,11 +322,14 @@ export default function App() {
         </header>
 
         <div className="page">
+          {route.view === "history" && <HistoryPage notify={notify} onRefresh={(e) => void refreshPast(e)} />}
+          {route.view === "search" && <>
           {/* Search */}
           <section className="card px-7 py-6">
             <p className="eyebrow">Keyword research</p>
             <h1 className="text-[26px] font-semibold tracking-tight">
               Keyword ideas{result && <span className="font-medium text-fg-3"> for “{result.meta.seed}”</span>}
+              {entry?.label && result?.meta.search_id === entry.id && <span className="tag t-blue ml-3 align-middle !text-[12px]">{entry.label}</span>}
             </h1>
             <form className="mt-5 flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); runSearch(params); }}>
               <div className="flex min-w-64 flex-1 flex-col gap-1.5">
@@ -250,18 +380,28 @@ export default function App() {
           {/* Tabs */}
           {result && (
             <>
+              {result.meta.from_history && entry && (
+                <div className="past">
+                  <b className="text-fg">Past search from {fmtDay(entry.created_at)}</b>
+                  <span>{result.meta.source === "labs" ? "DataForSEO Labs" : "Google Ads"} · fetched {relativeAge(result.meta.fetched_at)}{relativeAge(result.meta.fetched_at) === "today" ? "" : " ago"} · {result.meta.cost_usd > 0 ? `cost ${fmtUsd(result.meta.cost_usd)} then` : "came from the cache"}</span>
+                  {entry.cache_expired && <span className="tag t-warn">Cache expired</span>}
+                  {entry.imported && <span className="tag t-violet">Imported</span>}
+                  <span>Opening this was free.</span>
+                  <a className="link ml-auto" href="#history">All past searches</a>
+                </div>
+              )}
               <div className="-mt-1 flex flex-wrap items-center gap-3">
                 <div className="seg">
                   {[["All", false], ["Questions", true]].map(([label, q]) => (
                     <button key={label as string} className={questions === q ? "on" : ""}
-                      onClick={() => switchMode(mode, q as boolean)}>{label as string}</button>
+                      onClick={() => void switchMode(mode, q as boolean)}>{label as string}</button>
                   ))}
                 </div>
                 <div className="seg">
                   {MODES.map((m) => (
                     <button key={m.key} title={m.hint} disabled={questions && m.key !== "broad"}
-                      className={!questions && mode === m.key ? "on" : ""}
-                      onClick={() => switchMode(m.key, false)}>{m.label}</button>
+                      className={!questions && mode === m.key ? "on" : entry?.cache_expired && !entry.tabs.includes(m.key) ? "nf" : ""}
+                      onClick={() => void switchMode(m.key, false)}>{m.label}</button>
                   ))}
                 </div>
                 {canAddRegional && (
@@ -287,12 +427,12 @@ export default function App() {
                       <button className={btn} onClick={() => downloadCsv(`${exportName()}.csv`, toCsv(exportRows, exportOpts))}>Export CSV{selectedRows.length ? " (selected)" : ""}</button>
                       <SaveToList rows={selectedRows} onSaved={() => setListsVersion((v) => v + 1)} notify={notify} />
                       <button className={btn} title="Fetch fresh data from DataForSEO (costs money)" disabled={loading}
-                        onClick={() => { if (window.confirm(`Refresh from DataForSEO? Estimated ${fmtUsd(result.meta.estimate.total_usd)}.`)) runSearch({ ...params!, keyword: result.meta.seed }, true); }}><Refresh /> Refresh</button>
+                        onClick={() => { if (window.confirm(`Refresh from DataForSEO? Estimated ${fmtUsd(result.meta.estimate.total_usd)}.`)) runSearch({ ...params!, keyword: result.meta.seed, search_id: entry?.id ?? null }, true); }}><Refresh /> Refresh</button>
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-2 px-5 py-2.5 text-[12.5px] text-fg-3">
                     <span title={result.meta.fetched_at ?? ""}>
-                      {result.meta.source === "labs" ? "DataForSEO Labs" : "Google Ads"} · fetched {relativeAge(result.meta.fetched_at)} ago · {result.meta.cached ? "cached" : fmtUsd(result.meta.cost_usd)}
+                      {result.meta.source === "labs" ? "DataForSEO Labs" : "Google Ads"} · fetched {relativeAge(result.meta.fetched_at)}{relativeAge(result.meta.fetched_at) === "today" ? "" : " ago"} · {result.meta.cached ? "cached" : fmtUsd(result.meta.cost_usd)}
                     </span>
                     {selectedRows.length > 0 && <span className="font-medium text-blue">{selectedRows.length} selected · <button className="cursor-pointer underline" onClick={() => setSelection({})}>clear</button></span>}
                   </div>
@@ -309,6 +449,7 @@ export default function App() {
               <span className="text-[13px] text-fg-3">Pick a state or city to add Google Ads regional search volume next to the national numbers.</span>
             </div>
           )}
+          </>}
         </div>
       </div>
 
