@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Chevron } from "./Icons";
 
-export function Popover({ label, active, children, align = "left" }: { label: ReactNode; active?: boolean; children: ReactNode; align?: "left" | "right" }) {
+export function Popover({ label, active, children, align = "left", size }: { label: ReactNode; active?: boolean; children: ReactNode; align?: "left" | "right"; size?: "lg" | "sm" }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -12,15 +13,12 @@ export function Popover({ label, active, children, align = "left" }: { label: Re
   }, []);
   return (
     <div className="relative" ref={ref}>
-      <button
-        className={`flex h-8 items-center gap-1 rounded-md border px-3 text-sm ${active ? "border-indigo-400 bg-indigo-50 text-indigo-700" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}
-        onClick={() => setOpen((o) => !o)}
-      >
+      <button type="button" className={`ghost ${size ?? ""} ${active ? "act" : ""}`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {label}
-        <svg width="10" height="10" viewBox="0 0 10 10" className="ml-1 opacity-60"><path d="M1 3l4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5" /></svg>
+        <Chevron />
       </button>
       {open && (
-        <div className={`absolute z-30 mt-1 min-w-56 rounded-lg border border-slate-200 bg-white p-3 shadow-lg ${align === "right" ? "right-0" : "left-0"}`}>
+        <div className={`menu absolute z-30 mt-2 min-w-56 ${align === "right" ? "right-0" : "left-0"}`}>
           {children}
         </div>
       )}

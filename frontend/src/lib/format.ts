@@ -17,20 +17,20 @@ export function relativeAge(iso: string | null, now: Date = new Date()): string 
 }
 
 export function kdLabel(kd: number | null): { label: string; color: string } {
-  if (kd == null) return { label: "n/a", color: "bg-slate-300" };
-  if (kd < 15) return { label: "Very easy", color: "bg-emerald-500" };
-  if (kd < 30) return { label: "Easy", color: "bg-lime-500" };
-  if (kd < 50) return { label: "Possible", color: "bg-amber-400" };
-  if (kd < 70) return { label: "Difficult", color: "bg-orange-500" };
-  if (kd < 85) return { label: "Hard", color: "bg-red-500" };
-  return { label: "Very hard", color: "bg-red-800" };
+  if (kd == null) return { label: "n/a", color: "bg-line-2" };
+  if (kd < 15) return { label: "Very easy", color: "bg-good" };
+  if (kd < 30) return { label: "Easy", color: "bg-[color-mix(in_srgb,var(--good)_55%,var(--warn))]" };
+  if (kd < 50) return { label: "Possible", color: "bg-warn" };
+  if (kd < 70) return { label: "Difficult", color: "bg-orange" };
+  if (kd < 85) return { label: "Hard", color: "bg-bad" };
+  return { label: "Very hard", color: "bg-[color-mix(in_srgb,var(--bad)_70%,black)]" };
 }
 
 export const INTENTS: { key: string; short: string; cls: string }[] = [
-  { key: "informational", short: "I", cls: "bg-sky-100 text-sky-800" },
-  { key: "navigational", short: "N", cls: "bg-violet-100 text-violet-800" },
-  { key: "commercial", short: "C", cls: "bg-amber-100 text-amber-800" },
-  { key: "transactional", short: "T", cls: "bg-emerald-100 text-emerald-800" },
+  { key: "informational", short: "I", cls: "it-informational" },
+  { key: "navigational", short: "N", cls: "it-navigational" },
+  { key: "commercial", short: "C", cls: "it-commercial" },
+  { key: "transactional", short: "T", cls: "it-transactional" },
 ];
 
 export const SERP_LABELS: Record<string, string> = {
